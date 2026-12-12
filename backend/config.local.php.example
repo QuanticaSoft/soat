@@ -1,0 +1,15 @@
+<?php
+
+declare(strict_types=1);
+
+// Copiar a config.local.php EN EL SERVIDOR (no se versiona).
+//
+// El gateway no se expone a internet: el servicio systemd "soat-tunnel" de la
+// Raspberry Pi lo publica en 127.0.0.1:4200 de este servidor.
+return [
+    'gateway_api_key' => 'IGUAL_A_SOAT_GATEWAY_API_KEY_DEL_.env_DE_LA_PI',
+    'app_token' => 'IGUAL_AL_SOAT_APP_TOKEN_DE_LA_APP',
+    'review_password_hash' => 'SALIDA_DE_password_hash',
+    // Fuera del docroot para que el SQLite del rate-limit nunca sea descargable.
+    'data_dir' => '/home/USUARIO/soat-data',
+];

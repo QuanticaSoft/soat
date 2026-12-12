@@ -1,0 +1,11 @@
+[Unit]
+Description=Respaldo diario de la base soat (soat-gateway) al disco USB
+# Espera a Postgres si coincide con el arranque; no depende del montaje
+# (el script lo verifica y falla con un error claro si falta el disco).
+After=postgresql.service
+
+[Service]
+# Plantilla: __PI_USER__ se reemplaza al instalar (ver README).
+Type=oneshot
+User=__PI_USER__
+ExecStart=/usr/bin/flock -n /tmp/soat-backup.lock /home/__PI_USER__/soat-gateway/deploy/backup/backup-soat.sh

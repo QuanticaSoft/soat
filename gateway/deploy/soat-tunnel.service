@@ -1,0 +1,22 @@
+[Unit]
+Description=Tunel SSH inverso: expone soat-gateway en localhost:4200 del hosting
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__PI_USER__
+# Plantilla: __PI_USER__ y __HOSTING_SSH__ se reemplazan al instalar (ver README).
+# -4: sin él el túnel se cuelga intentando IPv6.
+# Llave propia, restringida en el hosting a permitlisten="127.0.0.1:4200".
+ExecStart=/usr/bin/ssh -4 -N -i /home/__PI_USER__/.ssh/soat_tunnel_key \
+  -o ExitOnForwardFailure=yes \
+  -o ServerAliveInterval=30 \
+  -o ServerAliveCountMax=3 \
+  -o StrictHostKeyChecking=accept-new \
+  -R 127.0.0.1:4200:127.0.0.1:4200 __HOSTING_SSH__
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

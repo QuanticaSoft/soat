@@ -1,0 +1,18 @@
+{
+  "name": "soat-gateway",
+  "version": "1.0.0",
+  "description": "SOAT: registro de lecturas de placas y lectura con Gemini (corre en la Raspberry Pi)",
+  "private": true,
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@google/genai": "^2.32.0",
+    "dotenv": "^16.6.1",
+    "express": "^4.22.3",
+    "pg": "^8.23.1"
+  }
+}
