@@ -14,12 +14,17 @@ class PlateRecognitionResult {
     required this.rawText,
     required this.croppedImage,
     required this.elapsed,
+    required this.uploadPhoto,
   });
 
   final PlateMatch? match;
   final String rawText;
   final Uint8List croppedImage;
   final Duration elapsed;
+
+  /// The full photo, downscaled for upload. It is prepared after OCR so it
+  /// does not delay showing the ML Kit result.
+  final Future<Uint8List> uploadPhoto;
 }
 
 /// Reads a Bolivian plate from a photo using on-device ML Kit OCR.
@@ -47,16 +52,28 @@ class PlateRecognizer {
       final recognized = await _textRecognizer.processImage(
         InputImage.fromFilePath(cropPath),
       );
+      final elapsed = stopwatch.elapsed;
 
       return PlateRecognitionResult(
         match: _parser.parse(recognized.text),
         rawText: recognized.text,
         croppedImage: cropped,
-        elapsed: stopwatch.elapsed,
+        elapsed: elapsed,
+        uploadPhoto: _prepareUploadPhoto(photoPath),
       );
+    } catch (_) {
+      await _deleteIfExists(photoPath);
+      rethrow;
+    } finally {
+      await _deleteIfExists(cropPath);
+    }
+  }
+
+  Future<Uint8List> _prepareUploadPhoto(String photoPath) async {
+    try {
+      return await Isolate.run(() => _downscaleForUpload(photoPath));
     } finally {
       await _deleteIfExists(photoPath);
-      await _deleteIfExists(cropPath);
     }
   }
 
@@ -90,4 +107,25 @@ Future<Uint8List> _cropToGuide(
   final bytes = img.encodeJpg(cropped, quality: 90);
   await File(targetPath).writeAsBytes(bytes);
   return bytes;
+}
+
+// 1600 px is enough for Gemini to read a plate and keeps the upload around
+// 300–500 KB on mobile data.
+const int _uploadMaxSide = 1600;
+
+Future<Uint8List> _downscaleForUpload(String sourcePath) async {
+  final decoded = await img.decodeImageFile(sourcePath);
+  if (decoded == null) {
+    throw const FormatException('No se pudo leer la foto capturada.');
+  }
+  final upright = img.bakeOrientation(decoded);
+  final longestSide = upright.width > upright.height
+      ? upright.width
+      : upright.height;
+  final resized = longestSide <= _uploadMaxSide
+      ? upright
+      : upright.width >= upright.height
+      ? img.copyResize(upright, width: _uploadMaxSide)
+      : img.copyResize(upright, height: _uploadMaxSide);
+  return img.encodeJpg(resized, quality: 85);
 }

@@ -23,3 +23,8 @@ build/
 
 # PHP
 vendor/
+
+node_modules/
+
+# Capturas de pruebas de campo
+pruebas/

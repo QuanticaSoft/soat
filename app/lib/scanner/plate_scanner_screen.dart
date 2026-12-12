@@ -4,10 +4,13 @@ import 'package:flutter/services.dart';
 
 import '../recognition/plate_recognizer.dart';
 import '../result/plate_result_screen.dart';
+import '../services/lectura_service.dart';
 import 'plate_guide.dart';
 
 class PlateScannerScreen extends StatefulWidget {
-  const PlateScannerScreen({super.key});
+  const PlateScannerScreen({super.key, required this.lecturaService});
+
+  final LecturaService lecturaService;
 
   @override
   State<PlateScannerScreen> createState() => _PlateScannerScreenState();
@@ -118,7 +121,10 @@ class _PlateScannerScreenState extends State<PlateScannerScreen>
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => PlateResultScreen(result: result),
+          builder: (_) => PlateResultScreen(
+            result: result,
+            lecturaService: widget.lecturaService,
+          ),
         ),
       );
     } on Exception catch (e) {

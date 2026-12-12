@@ -8,10 +8,13 @@ Aplicación móvil que lee la placa de un vehículo con la cámara del teléfono
 2. Reconocer los caracteres alfanuméricos (OCR).
 3. Mostrar el número de placa.
 
-## Stack previsto
+## Estructura
 
-- App: Flutter + Google ML Kit Text Recognition (on-device), con fallback a un LLM con visión.
-- Backend: PHP + PostgreSQL.
+- `app/` — App Flutter: cámara con recuadro guía, OCR on-device con Google ML Kit y parser de placas bolivianas. Sube cada lectura al backend.
+- `backend/` — API PHP en el hosting: valida el token de la app y reenvía al gateway. Incluye `revisar.php` para revisar las lecturas.
+- `gateway/` — Servicio Node en una Raspberry Pi: guarda las lecturas en PostgreSQL y las vuelve a leer con Gemini.
+
+Cada carpeta tiene su README con instalación y despliegue.
 
 ## Ramas
 

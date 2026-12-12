@@ -1,0 +1,11 @@
+[Unit]
+Description=Respaldo diario de la base soat a las 03:45
+
+[Timer]
+# Desfasado de otros respaldos de la Pi para no competir por el disco.
+OnCalendar=*-*-* 03:45:00
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

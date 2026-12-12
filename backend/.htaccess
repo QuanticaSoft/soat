@@ -1,0 +1,13 @@
+# Defensa en profundidad: data_dir vive fuera del docroot en producción,
+# pero esto bloquea el acceso directo a datos o config si algo quedara aquí.
+<FilesMatch "\.(sqlite|sqlite3|db)$">
+    Require all denied
+</FilesMatch>
+
+<FilesMatch "^config\.local\.php">
+    Require all denied
+</FilesMatch>
+
+<FilesMatch "^README\.md$">
+    Require all denied
+</FilesMatch>
