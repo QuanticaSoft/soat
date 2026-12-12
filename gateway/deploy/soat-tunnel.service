@@ -16,7 +16,9 @@ ExecStart=/usr/bin/ssh -4 -N -i /home/__PI_USER__/.ssh/soat_tunnel_key \
   -o StrictHostKeyChecking=accept-new \
   -R 127.0.0.1:4200:127.0.0.1:4200 __HOSTING_SSH__
 Restart=always
-RestartSec=5
+# El hosting bloquea por un rato las IPs que reconectan muy seguido; reintentar
+# cada 5 s prolongaría el bloqueo (que también afecta a otros túneles de la Pi).
+RestartSec=30
 
 [Install]
 WantedBy=multi-user.target

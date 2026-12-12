@@ -32,12 +32,12 @@ Primera vez, en el hosting:
 ```bash
 mkdir -p ~/soat-data
 cp $DOCROOT/soat/config.local.php.example $DOCROOT/soat/config.local.php
-php -r 'echo password_hash(readline("Contraseña de revisión: "), PASSWORD_DEFAULT), PHP_EOL;'
+php $DOCROOT/soat/bin/set-review-password.php   # pide la contraseña de revisar.php sin mostrarla
 ```
 
 Completar `config.local.php` con `gateway_api_key` (igual al `.env` de la Pi), `app_token` (igual
 al `--dart-define=SOAT_APP_TOKEN` de la app, generado con `openssl rand -base64 32`) y
-`review_password_hash` (salida del comando anterior).
+`review_password_hash` (lo completa el comando anterior).
 
 Si PHP-FPM no puede escribir el SQLite en `~/soat-data`, aplicar el contexto
 SELinux de escritura para httpd: `chcon -t httpd_sys_rw_content_t ~/soat-data`.

@@ -11,3 +11,12 @@
 <FilesMatch "^README\.md$">
     Require all denied
 </FilesMatch>
+
+# Herramientas de consola: nunca se ejecutan por web.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^bin/ - [F]
+</IfModule>
+<FilesMatch "^set-review-password\.php$">
+    Require all denied
+</FilesMatch>

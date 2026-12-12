@@ -73,11 +73,23 @@ cat ~/.ssh/soat_tunnel_key.pub
 ```
 
 En el hosting, agregar esa llave pública a `~/.ssh/authorized_keys` **restringida** para que
-solo pueda publicar el puerto 4200 (sin shell, sin otros reenvíos):
+solo pueda publicar el puerto 4200:
 
 ```
-restrict,port-forwarding,permitlisten="127.0.0.1:4200" ssh-ed25519 AAAA... soat-tunnel
+restrict,port-forwarding,permitlisten="127.0.0.1:4200",command="/bin/false" ssh-ed25519 AAAA... soat-tunnel
 ```
+
+`restrict` y `permitlisten` limitan los reenvíos, pero **no** impiden ejecutar comandos: sin
+`command="/bin/false"` la llave abre una shell. El túnel usa `-N`, así que el comando forzado no
+le afecta. Comprobar desde la Pi:
+
+```bash
+ssh -i ~/.ssh/soat_tunnel_key $HOSTING echo hola              # no debe imprimir "hola"
+ssh -N -i ~/.ssh/soat_tunnel_key -R 127.0.0.1:4300:127.0.0.1:4200 $HOSTING   # debe fallar
+```
+
+El hosting bloquea SSH por un rato si recibe muchas conexiones seguidas: agrupar los comandos
+en una sola sesión.
 
 En la Pi:
 
