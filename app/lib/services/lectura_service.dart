@@ -17,6 +17,13 @@ class MlkitReading {
   final int corrections;
   final int elapsedMs;
 
+  factory MlkitReading.fromJson(Map<String, dynamic> json) => MlkitReading(
+    plate: json['plate'] as String?,
+    rawText: json['rawText'] as String,
+    corrections: json['corrections'] as int,
+    elapsedMs: json['elapsedMs'] as int,
+  );
+
   Map<String, Object?> toJson() => {
     'plate': plate,
     'rawText': rawText,
@@ -46,9 +53,31 @@ class RegistroOk extends RegistroResult {
 }
 
 class RegistroError extends RegistroResult {
-  const RegistroError(this.message);
+  const RegistroError(this.failure);
+
+  final ServerFailure failure;
+
+  String get message => failure.message;
+}
+
+/// No se pudo subir: quedó guardada en el teléfono y se reenviará cuando
+/// haya conexión.
+class RegistroEnCola extends RegistroResult {
+  const RegistroEnCola({required this.pendingKey, required this.reason});
+
+  final String pendingKey;
+  final String reason;
+}
+
+class ServerFailure {
+  const ServerFailure(this.message, {this.retryable = true});
 
   final String message;
+
+  /// false cuando el servidor rechazó los datos (400/404/413): reenviarlos
+  /// daría el mismo error. Un token inválido (401) sí se reintenta, porque se
+  /// arregla en el servidor sin perder la lectura.
+  final bool retryable;
 }
 
 /// Sube cada lectura al backend, que la guarda y la vuelve a leer con
@@ -60,8 +89,11 @@ abstract class LecturaService {
     required MlkitReading mlkit,
   });
 
-  /// Devuelve null si se guardó, o el mensaje de error.
-  Future<String?> confirmar({required int id, required String finalPlate});
+  /// Devuelve null si se guardó.
+  Future<ServerFailure?> confirmar({
+    required int id,
+    required String finalPlate,
+  });
 }
 
 class HttpLecturaService implements LecturaService {
@@ -72,7 +104,7 @@ class HttpLecturaService implements LecturaService {
     http.Client? client,
   }) : _client = client ?? http.Client();
 
-  /// Sin slash final, p. ej. https://<dominio>/soat
+  /// Sin slash final, p. ej. `https://<dominio>/soat`
   final String baseUrl;
   final String appToken;
   final String appVersion;
@@ -87,7 +119,7 @@ class HttpLecturaService implements LecturaService {
     try {
       // Más que el timeout del PHP hacia el gateway (60 s, que incluye los
       // reintentos de Gemini).
-      final body = await _post('lecturas.php', {
+      final (status, body) = await _post('lecturas.php', {
         'photoBase64': base64Encode(photo),
         'cropBase64': base64Encode(crop),
         'mimeType': 'image/jpeg',
@@ -95,7 +127,7 @@ class HttpLecturaService implements LecturaService {
         'appVersion': appVersion,
       }, timeout: const Duration(seconds: 75));
 
-      if (body['status'] != 'ok') return RegistroError(_message(body));
+      if (body['status'] != 'ok') return RegistroError(_failure(status, body));
       final llm = body['llm'] as Map<String, dynamic>? ?? const {};
       return RegistroOk(
         id: body['id'] as int,
@@ -104,29 +136,29 @@ class HttpLecturaService implements LecturaService {
         llmError: llm['error'] as String?,
       );
     } catch (e) {
-      return RegistroError('No se pudo contactar al servidor: $e');
+      return RegistroError(_unreachable(e));
     }
   }
 
   @override
-  Future<String?> confirmar({
+  Future<ServerFailure?> confirmar({
     required int id,
     required String finalPlate,
   }) async {
     try {
-      final body = await _post('confirmar.php', {
+      final (status, body) = await _post('confirmar.php', {
         'id': id,
         'finalPlate': finalPlate,
       }, timeout: const Duration(seconds: 15));
-      return body['status'] == 'ok' ? null : _message(body);
+      return body['status'] == 'ok' ? null : _failure(status, body);
     } catch (e) {
-      return 'No se pudo contactar al servidor: $e';
+      return _unreachable(e);
     }
   }
 
   // El token va en el body porque Apache descarta el header Authorization
   // bajo PHP-FPM en el hosting.
-  Future<Map<String, dynamic>> _post(
+  Future<(int, Map<String, dynamic>)> _post(
     String endpoint,
     Map<String, Object?> payload, {
     required Duration timeout,
@@ -138,15 +170,26 @@ class HttpLecturaService implements LecturaService {
           body: jsonEncode({'token': appToken, ...payload}),
         )
         .timeout(timeout);
+    if (res.statusCode == 413) return (413, const <String, dynamic>{});
     final body = jsonDecode(res.body);
     if (body is! Map<String, dynamic>) {
-      throw const FormatException('Respuesta inválida del servidor.');
+      throw FormatException(
+        'Respuesta inválida del servidor (${res.statusCode}).',
+      );
     }
-    return body;
+    return (res.statusCode, body);
   }
 
-  String _message(Map<String, dynamic> body) =>
-      (body['message'] as String?) ?? 'Error del servidor.';
+  static const _rejectedStatuses = {400, 404, 413};
+
+  ServerFailure _failure(int status, Map<String, dynamic> body) =>
+      ServerFailure(
+        (body['message'] as String?) ?? 'Error del servidor ($status).',
+        retryable: !_rejectedStatuses.contains(status),
+      );
+
+  ServerFailure _unreachable(Object error) =>
+      ServerFailure('No se pudo contactar al servidor: $error');
 }
 
 /// Para correr la app sin backend (sin --dart-define=SOAT_API_URL).
@@ -172,7 +215,7 @@ class MockLecturaService implements LecturaService {
   }
 
   @override
-  Future<String?> confirmar({
+  Future<ServerFailure?> confirmar({
     required int id,
     required String finalPlate,
   }) async => null;

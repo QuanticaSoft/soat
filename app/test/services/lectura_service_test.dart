@@ -18,6 +18,7 @@ void main() {
 
   HttpLecturaService serviceReturning(
     Map<String, Object?> response, {
+    int statusCode = 200,
     void Function(http.Request)? onRequest,
   }) {
     return HttpLecturaService(
@@ -26,7 +27,7 @@ void main() {
       appVersion: '1.1.0',
       client: MockClient((request) async {
         onRequest?.call(request);
-        return http.Response(jsonEncode(response), 200);
+        return http.Response(jsonEncode(response), statusCode);
       }),
     );
   }
@@ -73,11 +74,40 @@ void main() {
       expect(ok.llmError, isNull);
     });
 
-    test('devuelve el error del servidor', () async {
+    Future<ServerFailure> failureFor(int statusCode) async {
       final service = serviceReturning({
         'status': 'invalid',
-        'message': 'Token de la app inválido.',
-      });
+        'message': 'Rechazada.',
+      }, statusCode: statusCode);
+      final result = await service.registrar(
+        photo: photo,
+        crop: crop,
+        mlkit: mlkit,
+      );
+      return (result as RegistroError).failure;
+    }
+
+    test('un 400 no se reintenta: los datos no van a cambiar', () async {
+      final failure = await failureFor(400);
+      expect(failure.message, 'Rechazada.');
+      expect(failure.retryable, isFalse);
+    });
+
+    test('un token inválido (401) se reintenta', () async {
+      expect((await failureFor(401)).retryable, isTrue);
+    });
+
+    test('un gateway caído (502) se reintenta', () async {
+      expect((await failureFor(502)).retryable, isTrue);
+    });
+
+    test('una respuesta HTML del hosting se reintenta', () async {
+      final service = HttpLecturaService(
+        baseUrl: 'https://example.test/soat',
+        appToken: 't',
+        appVersion: '1',
+        client: MockClient((_) async => http.Response('<html>', 503)),
+      );
 
       final result = await service.registrar(
         photo: photo,
@@ -85,8 +115,7 @@ void main() {
         mlkit: mlkit,
       );
 
-      expect(result, isA<RegistroError>());
-      expect((result as RegistroError).message, 'Token de la app inválido.');
+      expect((result as RegistroError).failure.retryable, isTrue);
     });
 
     test('convierte fallas de red en error', () async {
@@ -104,6 +133,7 @@ void main() {
       );
 
       expect(result, isA<RegistroError>());
+      expect((result as RegistroError).failure.retryable, isTrue);
     });
   });
 
@@ -125,16 +155,16 @@ void main() {
       });
     });
 
-    test('devuelve el mensaje si el servidor rechaza', () async {
+    test('una lectura inexistente (404) no se reintenta', () async {
       final service = serviceReturning({
         'status': 'notFound',
         'message': 'No existe.',
-      });
+      }, statusCode: 404);
 
-      expect(
-        await service.confirmar(id: 9, finalPlate: '1234ABC'),
-        'No existe.',
-      );
+      final failure = await service.confirmar(id: 9, finalPlate: '1234ABC');
+
+      expect(failure?.message, 'No existe.');
+      expect(failure?.retryable, isFalse);
     });
   });
 }

@@ -4,17 +4,18 @@ import 'package:flutter/services.dart';
 import '../plates/bolivian_plate_parser.dart';
 import '../recognition/plate_recognizer.dart';
 import '../services/lectura_service.dart';
+import '../services/lectura_uploader.dart';
 
 class PlateResultScreen extends StatefulWidget {
   const PlateResultScreen({
     super.key,
     required this.result,
-    required this.lecturaService,
+    required this.uploader,
     this.parser = const BolivianPlateParser(),
   });
 
   final PlateRecognitionResult result;
-  final LecturaService lecturaService;
+  final LecturaUploader uploader;
   final BolivianPlateParser parser;
 
   @override
@@ -45,7 +46,7 @@ class _PlateResultScreenState extends State<PlateResultScreen> {
     final result = widget.result;
     RegistroResult registro;
     try {
-      registro = await widget.lecturaService.registrar(
+      registro = await widget.uploader.registrar(
         photo: await result.uploadPhoto,
         crop: result.croppedImage,
         mlkit: MlkitReading(
@@ -56,7 +57,9 @@ class _PlateResultScreenState extends State<PlateResultScreen> {
         ),
       );
     } catch (e) {
-      registro = RegistroError('No se pudo preparar la foto: $e');
+      registro = RegistroError(
+        ServerFailure('No se pudo preparar la foto: $e', retryable: false),
+      );
     }
     if (!mounted) return;
 
@@ -72,24 +75,24 @@ class _PlateResultScreenState extends State<PlateResultScreen> {
     });
   }
 
-  Future<void> _confirmar(RegistroOk registro) async {
+  Future<void> _confirmar(RegistroResult registro) async {
     setState(() => _isConfirming = true);
-    final error = await widget.lecturaService.confirmar(
-      id: registro.id,
-      finalPlate: widget.parser.normalize(_plateController.text),
+    final result = await widget.uploader.confirmar(
+      registro,
+      widget.parser.normalize(_plateController.text),
     );
     if (!mounted) return;
 
     setState(() => _isConfirming = false);
-    final messenger = ScaffoldMessenger.of(context);
-    if (error != null) {
-      messenger.showSnackBar(SnackBar(content: Text(error)));
-      return;
-    }
-    messenger.showSnackBar(
-      const SnackBar(content: Text('Placa confirmada y guardada.')),
-    );
-    Navigator.of(context).pop();
+    final message = switch (result) {
+      ConfirmacionEnviada() => 'Placa confirmada y guardada.',
+      ConfirmacionEnCola() =>
+        'Sin conexión: la placa quedó en el teléfono y se enviará después.',
+      ConfirmacionFallida(:final message) => message,
+    };
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+    if (result is! ConfirmacionFallida) Navigator.of(context).pop();
   }
 
   void _usePlate(String plate) {
@@ -166,10 +169,10 @@ class _PlateResultScreenState extends State<PlateResultScreen> {
             onChanged: (_) => setState(() => _userEdited = true),
           ),
           const SizedBox(height: 24),
-          if (registro is RegistroOk)
+          if (registro is RegistroOk || registro is RegistroEnCola)
             FilledButton.icon(
               onPressed: _isValid && !_isConfirming
-                  ? () => _confirmar(registro)
+                  ? () => _confirmar(registro!)
                   : null,
               icon: _isConfirming
                   ? const SizedBox.square(
@@ -257,6 +260,12 @@ class _LlmStatus extends StatelessWidget {
       RegistroOk() => const _StatusRow(
         icon: Icon(Icons.help_outline, color: Colors.orange),
         text: 'IA (Gemini): no pudo leer la placa. Lectura guardada.',
+      ),
+      RegistroEnCola(:final reason) => _StatusRow(
+        icon: const Icon(Icons.cloud_upload_outlined, color: Colors.orange),
+        text:
+            'Sin conexión: la lectura quedó guardada en el teléfono y se '
+            'enviará después. Confírmala igual. ($reason)',
       ),
       RegistroError(:final message) => _StatusRow(
         icon: const Icon(Icons.cloud_off, color: Colors.red),

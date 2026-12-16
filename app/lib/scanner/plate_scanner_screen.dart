@@ -1,16 +1,18 @@
+import 'dart:async';
+
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../recognition/plate_recognizer.dart';
 import '../result/plate_result_screen.dart';
-import '../services/lectura_service.dart';
+import '../services/lectura_uploader.dart';
 import 'plate_guide.dart';
 
 class PlateScannerScreen extends StatefulWidget {
-  const PlateScannerScreen({super.key, required this.lecturaService});
+  const PlateScannerScreen({super.key, required this.uploader});
 
-  final LecturaService lecturaService;
+  final LecturaUploader uploader;
 
   @override
   State<PlateScannerScreen> createState() => _PlateScannerScreenState();
@@ -50,8 +52,10 @@ class _PlateScannerScreenState extends State<PlateScannerScreen>
       if (controller == null || !controller.value.isInitialized) return;
       setState(() => _controller = null);
       controller.dispose();
-    } else if (state == AppLifecycleState.resumed && controller == null) {
-      _initializeCamera();
+    } else if (state == AppLifecycleState.resumed) {
+      // Al volver a la app suele haber señal de nuevo.
+      unawaited(widget.uploader.syncPending());
+      if (controller == null) _initializeCamera();
     }
   }
 
@@ -121,10 +125,8 @@ class _PlateScannerScreenState extends State<PlateScannerScreen>
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => PlateResultScreen(
-            result: result,
-            lecturaService: widget.lecturaService,
-          ),
+          builder: (_) =>
+              PlateResultScreen(result: result, uploader: widget.uploader),
         ),
       );
     } on Exception catch (e) {
@@ -141,7 +143,10 @@ class _PlateScannerScreenState extends State<PlateScannerScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(title: const Text('SOAT · Leer placa')),
+      appBar: AppBar(
+        title: const Text('SOAT · Leer placa'),
+        actions: [_PendingBadge(uploader: widget.uploader)],
+      ),
       body: _buildBody(),
     );
   }
@@ -200,6 +205,55 @@ class _PlateScannerScreenState extends State<PlateScannerScreen>
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Cuántas lecturas esperan conexión; tocarlo las reenvía.
+class _PendingBadge extends StatelessWidget {
+  const _PendingBadge({required this.uploader});
+
+  final LecturaUploader uploader;
+
+  Future<void> _sync(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final report = await uploader.syncPending();
+    final parts = [
+      'Enviadas: ${report.sent}',
+      if (report.discarded > 0) 'rechazadas: ${report.discarded}',
+      'pendientes: ${report.pending}',
+    ];
+    final stoppedBy = report.stoppedBy;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          stoppedBy == null
+              ? parts.join(' · ')
+              : '${parts.join(' · ')}\nSin conexión: $stoppedBy',
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([uploader.pendingCount, uploader.isSyncing]),
+      builder: (context, _) {
+        final count = uploader.pendingCount.value;
+        if (count == 0) return const SizedBox.shrink();
+        final syncing = uploader.isSyncing.value;
+        return TextButton.icon(
+          onPressed: syncing ? null : () => _sync(context),
+          icon: syncing
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.cloud_upload_outlined),
+          label: Text('$count pendiente${count == 1 ? '' : 's'}'),
+        );
+      },
     );
   }
 }

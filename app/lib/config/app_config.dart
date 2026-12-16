@@ -10,7 +10,7 @@ class AppConfig {
     defaultValue: 'mock',
   );
   static const String appToken = String.fromEnvironment('SOAT_APP_TOKEN');
-  static const String appVersion = '1.1.0';
+  static const String appVersion = '1.2.0';
 
   static bool get useMock => apiUrl == 'mock';
 }
